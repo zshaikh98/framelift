@@ -166,7 +166,7 @@ export function registerAdmin(app, { identityFor, rateLimit, store, appOrigin, e
   }
   ceremony('register', 'options', async identity => {
     const options = await generateRegistrationOptions({
-      rpName: 'FreeStuffCrazy Player Admin', rpID,
+      rpName: 'Framelift Admin', rpID,
       // Same user handle passkeys registered for Plex admins already carry.
       userID: new TextEncoder().encode(identity.id), userName: identity.name || identity.id,
       attestationType: 'none',

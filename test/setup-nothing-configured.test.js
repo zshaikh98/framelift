@@ -57,7 +57,7 @@ test('the login page loads and is told what to fix; nothing else is served', asy
   assert.deepEqual((await request('/api/auth/sources')).json, []);
   const api = await request('/api/library/libraries');
   assert.equal(api.status, 503);
-  assert.equal(api.json.error, 'FreeStuffCrazy Player is not set up yet');
+  assert.equal(api.json.error, 'Framelift is not set up yet');
   const page = await request('/browse');
   assert.equal(page.status, 302);
   assert.equal(page.headers.location, '/login');

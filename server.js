@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import express from 'express';
 import crypto from 'node:crypto';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { config } from './config.js';
 import { installationId, dataDir } from './private-storage.js';
 import { createRecentlyMarked } from './recently-marked.js';
@@ -75,7 +75,7 @@ const sourceFor = req => sessionSourceFor(req) || defaultSource;
 // Pages and endpoints anyone may load, signed in or not.
 const SIGN_IN_PAGES = new Set(['/login', '/login.html']);
 // (The app icons and manifest are public too: a phone fetches them when a page is put on the home screen.)
-const PUBLIC_PATHS = new Set(['/login', '/login.html', '/safe-navigation.js', '/icons.js', '/favicon.svg', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png', '/manifest.webmanifest', '/api/auth/sources', '/api/auth/setup']);
+const PUBLIC_PATHS = new Set(['/login', '/login.html', '/safe-navigation.js', '/icons.js', '/favicon.svg', '/framelift-logo.svg', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png', '/manifest.webmanifest', '/api/auth/sources', '/api/auth/setup']);
 // Plugins may list pages and APIs of their own that work without signing in
 // (`publicPaths`, exact paths). They must not expose anything account-specific.
 const pluginPublicPaths = new Set(plugins.flatMap(plugin => (Array.isArray(plugin.publicPaths) ? plugin.publicPaths : [])
@@ -152,7 +152,7 @@ app.use(async (req, res, next) => {
     next(error);
   }
 });
-app.use(securityHeaders(new URL('./public', import.meta.url).pathname, {
+app.use(securityHeaders(fileURLToPath(new URL('./public', import.meta.url)), {
   mediaOriginForRequest: req => sourceFor(req)?.playback.mediaOrigin(req) || '',
 }));
 app.use((req, res, next) => {
@@ -192,7 +192,7 @@ app.use((req, res, next) => {
 if (!sourceList.length) {
   app.use((req, res, next) => {
     if (PUBLIC_PATHS.has(req.path)) return next();
-    if (req.path.startsWith('/api/')) return res.status(503).json({ error: 'FreeStuffCrazy Player is not set up yet', problems: setupProblems });
+    if (req.path.startsWith('/api/')) return res.status(503).json({ error: 'Framelift is not set up yet', problems: setupProblems });
     res.redirect('/login');
   });
 }
@@ -465,7 +465,7 @@ app.post('/api/playback/canvas-health', rateLimit({ maximum: 40, windowMs: 60000
   const fields = ['mediaTime', 'videoTime', 'videoQueueLength', 'videoDecodeCount', 'videoRenderCount',
     'videoDropCount', 'audioAvailableSeconds', 'audioUnderrunCount', 'audioConsumedFrames', 'audioPacketCount',
     'audioDecodeWaitMs', 'audioWriteWaitMs', 'heapBytes', 'lifecycleAgeSeconds',
-    'segmentCount', 'segmentBytes', 'segmentFetchMs', 'segmentSlowestMs'];
+    'segmentCount', 'segmentBytes', 'segmentFetchMs', 'segmentSlowestMs', 'upscaleGpuMs'];
   if (PLAYBACK_DIAGNOSTICS) {
     fields.push('audioSampleRate', 'audioBaseLatency', 'audioOutputLatency', 'audioResumeMs', 'audioGain', 'audioLimiterOn', 'audioResumeTimeouts',
       'audioStateChanges', 'audioRestarts', 'audioOutputContextTime', 'audioOutputPerfTime',
@@ -502,6 +502,7 @@ app.post('/api/playback/canvas-health', rateLimit({ maximum: 40, windowMs: 60000
   if (body.state === 'error' && typeof body.error === 'string' && /^[\x20-\x7e]{1,160}$/.test(body.error)) {
     metrics.error = body.error;
   }
+  if (['off', 'bicubic', 'anime4k'].includes(body.upscaleMethod)) metrics.upscaleMethod = body.upscaleMethod;
   if (body.quality != null) {
     if (!QUALITY_LEVELS.includes(body.quality)) return res.status(400).end();
     metrics.quality = body.quality;
@@ -869,7 +870,7 @@ function acquireLock() {
     // container names this very process; only another live pid is a conflict.
     if (stalePid && stalePid !== process.pid && processAlive(stalePid)) {
       console.error(
-        `Another FreeStuffCrazy Player server (pid ${stalePid}) is already running from this checkout. ` +
+        `Another Framelift server (pid ${stalePid}) is already running from this checkout. ` +
         `Stop it before starting a new one -- otherwise it'll keep answering requests with stale code.`
       );
       process.exit(1);
@@ -887,11 +888,11 @@ function releaseLock() {
 export function startServer() {
   acquireLock();
   const server = app.listen(PORT, HOST, () => {
-    console.log(`FreeStuffCrazy Player listening on http://${HOST}:${PORT}`);
+    console.log(`Framelift listening on http://${HOST}:${PORT}`);
   });
   server.on('error', (err) => {
     if (err.code === 'EADDRINUSE') {
-      console.error(`Port ${PORT} on ${HOST} is already in use -- another process (possibly a stale FreeStuffCrazy Player instance) is bound to it.`);
+      console.error(`Port ${PORT} on ${HOST} is already in use -- another process (possibly a stale Framelift instance) is bound to it.`);
       releaseLock();
       process.exit(1);
     }

@@ -1,6 +1,6 @@
 {
-  "name": "FreeStuffCrazy Player",
-  "short_name": "FreeStuffCrazy Player",
+  "name": "Framelift",
+  "short_name": "Framelift",
   "description": "Play your own media server's library.",
   "start_url": "/browse",
   "scope": "/",

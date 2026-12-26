@@ -7,11 +7,11 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="FreeStuffCrazy Player">
+  <meta name="apple-mobile-web-app-title" content="Framelift">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="theme-color" content="#10254a">
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>FreeStuffCrazy Player — sign in</title>
+  <title>Framelift — sign in</title>
   <style>
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
@@ -26,9 +26,7 @@
     .brandLink { display: flex; align-items: center; justify-content: center; color: #fff; text-decoration: none; font-weight: 700; }
     .brandLink:hover, .brandLink:focus-visible { text-decoration: underline; }
     .brandLogoImg { width: 200px; height: auto; }
-    .brandPlayerSuffix { margin-left: 10px; }
     .brandFallback { display: none; white-space: nowrap; }
-    .brandCrazy { color: #ffc233; }
     p { color: #999; font-size: 14px; margin: 0 0 28px; }
     .signIn {
       background: #e5a00d; color: #111; border: none; border-radius: 8px;
@@ -124,10 +122,9 @@
 </head>
 <body>
   <div class="card" id="card">
-    <h1><a class="brandLink" href="https://freestuffcrazy.com">
-      <img class="brandLogoImg" src="https://freestuffcrazy.com/icons/freestuffcrazy-logo.svg" alt="FreeStuffCrazy">
-      <span class="brandPlayerSuffix">Player</span>
-      <span class="brandFallback">FreeStuff<span class="brandCrazy">CRAZY</span> Player</span>
+    <h1><a class="brandLink" href="/browse">
+      <img class="brandLogoImg" src="/framelift-logo.svg" alt="Framelift">
+      <span class="brandFallback">Framelift</span>
     </a></h1>
     <div id="setupError" role="alert" hidden>
       <strong>This server isn't set up correctly.</strong>
@@ -199,7 +196,6 @@
     // failed before this (deferred) script runs.
     document.querySelectorAll('.brandLogoImg').forEach((img) => {
       const showFallback = () => {
-        img.nextElementSibling?.remove();
         img.parentElement.querySelector('.brandFallback').style.display = 'inline';
         img.remove();
       };
@@ -730,6 +726,6 @@
       }
     });
   </script>
-  <footer id="credit"><a href="https://freestuffcrazy.com" rel="noopener">A FreeStuffCrazy project</a></footer>
+  <footer id="credit"><a href="https://freestuffcrazy.com" rel="noopener">Based on FreeStuffCrazy Player</a></footer>
 </body>
 </html>

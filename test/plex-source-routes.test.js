@@ -254,6 +254,24 @@ test('Plex playlists are bounded at stream start and in the media proxy', async 
   }
 });
 
+test('GPU upscaling gets the real 360, 540 or 720 lines from Plex, still held to the bitrate of its tier', async () => {
+  const cookie = await signIn();
+  const ask = async (query) => {
+    assert.equal((await request(`/api/start?key=5&playbackId=full-size&${query}`, { cookie })).status, 200);
+    const { searchParams } = callsTo('/video/:/transcode/universal/decision').at(-1).url;
+    return { size: searchParams.get('videoResolution'), kbps: searchParams.get('videoBitrate'), max: searchParams.get('maxVideoBitrate'),
+      limit: /name=video\.bitrate&value=(\d+)/.exec(searchParams.get('X-Plex-Client-Profile-Extra'))?.[1] };
+  };
+  const plain = await ask('quality=medium');
+  assert.equal(plain.limit, undefined, 'without upscaling the request is unchanged');
+  assert.equal(plain.kbps, plain.max);
+  assert.deepEqual(await ask('quality=medium&size=full'), { size: '960x540', kbps: '2000', max: '2000', limit: plain.kbps });
+  const high = await ask('quality=high');
+  assert.deepEqual(await ask('quality=high&size=full'), { size: '1280x720', kbps: '4000', max: '4000', limit: high.kbps });
+  const low = await ask('quality=low');
+  assert.deepEqual(await ask('quality=low&size=full'), { size: '640x360', kbps: '1000', max: '1000', limit: low.kbps });
+});
+
 test('a browser that can take a track at its own sample rate is not made to take 48 kHz', async () => {
   const cookie = await signIn();
   const started = await request('/api/start?key=7&quality=low&playbackId=music-source-rate&rate=source', { cookie });

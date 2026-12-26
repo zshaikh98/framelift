@@ -1,6 +1,8 @@
 # Third-party notices
 
-FreeStuffCrazy Player's original code is MIT-licensed; third-party components retain their
+Framelift is a modified version of
+[FreeStuffCrazy Player](https://github.com/FreeStuffCrazy/player) by
+[FreeStuffCrazy](https://freestuffcrazy.com). FreeStuffCrazy Player's original code is MIT-licensed; third-party components retain their
 own licenses. These notices must accompany source and binary distributions.
 
 ## drive-in
@@ -35,6 +37,14 @@ against the exact published package. Registry comparison was unavailable in the
 preparation environment. See `scripts/verify-vendor.mjs` for the verification path.
 If modifying MPL-covered files, make the corresponding modified source available
 under MPL-2.0; the application MIT license does not replace those rights.
+
+## Anime4K 3.2
+
+Copyright (c) 2019 bloc97. MIT License: [full notice](licenses/anime4k-MIT.txt).
+
+`public/vendor/anime4k/Anime4K_Upscale_CNN_x2_S.glsl` is an unmodified copy from
+<https://github.com/bloc97/Anime4K> at commit `7684e9586f8dcc738af08a1cdceb024cc184f426`.
+`public/engine/upscaler.js` turns it into WebGL2 shaders in the browser.
 
 ## npm dependencies
 

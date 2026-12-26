@@ -61,6 +61,7 @@ export class SegmentPrefetcher {
     // Two requests in flight hide a long round trip between segments.
     this.parallelism = parallelism;
     this.retryDelayMs = retryDelayMs;
+    this.inOrder = parallelism === 1; // a slow connection: nothing competes with the segment the player needs
     this.fetchFn = fetchFn;
     this.now = now;
     this.segments = [];
@@ -102,7 +103,10 @@ export class SegmentPrefetcher {
           // Fall through to a normal request if the read-ahead copy failed.
         }
       }
-      return await this.fetchSegment(resource, init);
+      const response = await this.fetchSegment(resource, init);
+      if (this.holdFor !== index || !this.inOrder || !response.ok) return response;
+      // Reading ahead waits for all of this one, not only for its first bytes.
+      return new Response(await response.arrayBuffer(), { status: response.status, headers: response.headers });
     } finally {
       if (this.holdFor === index) { this.holdFor = null; this.fill(); }
     }
@@ -147,7 +151,7 @@ export class SegmentPrefetcher {
   // forward or a large jump back (a seek) moves the read-ahead window.
   demand(index) {
     if (index > this.position || index < this.position - SEEK_BACK_SEGMENTS) {
-      if (this.position >= 0 && (index > this.position + SEEK_FORWARD_SEGMENTS || index < this.position - SEEK_BACK_SEGMENTS)) this.holdFor = index;
+      if (this.position >= 0 ? (index > this.position + SEEK_FORWARD_SEGMENTS || index < this.position - SEEK_BACK_SEGMENTS) : this.inOrder) this.holdFor = index;
       this.position = index;
       for (const [cached, entry] of this.entries) {
         if (cached !== index && (cached < index || !this.inWindow(cached))) this.drop(cached, entry);

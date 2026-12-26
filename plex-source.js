@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import { rewriteManifest } from './plex-manifest.js';
 import { resolveAccountId, authorizedNextUp } from './profile-identity.js';
 import { installationId } from './private-storage.js';
-import { QUALITY_LEVELS, normalizeQuality, qualityTiers, plexProfileConstraints } from './public/engine/quality-tiers.js';
+import { QUALITY_LEVELS, normalizeQuality, qualityTiers, plexProfileConstraints, plexBitrateLimit, plexFullSizeBitrate } from './public/engine/quality-tiers.js';
 import { directPlexOrigin, fetchAvatar, mediaProxyPath, readBodyText, safeError } from './security.js';
 import { plexSessionId, createPlexSessionProbe, fetchPlexSegment } from './plex-session.js';
 import { sendMediaServerSlow } from './media-server-wait.js';
@@ -212,9 +212,12 @@ export async function createPlexSource({ id = 'plex', config, plugins, store, pi
     return typeof value === 'string' && QUALITY_LEVELS.includes(value) ? value : 'high';
   }
 
-  function plexTranscodeParams(path, session, quality = 'high', subtitle = null, audio = null) {
+  function plexTranscodeParams(path, session, quality = 'high', subtitle = null, audio = null, { fullSize = false } = {}) {
     quality = normalizeQuality(quality);
     const tier = qualityTiers(config.plex.videoBitrate)[quality];
+    // For GPU upscaling: the tier's real size, still held to the tier's bitrate.
+    const sizeBitrate = fullSize ? plexFullSizeBitrate(quality) : null;
+    const bitrate = String(sizeBitrate ? Math.max(sizeBitrate, tier.videoBitrate) : tier.videoBitrate);
     return new URLSearchParams({
       // A chosen subtitle track is drawn into the picture by the transcoder (see selectSubtitle). Without
       // one, a track chosen in another Plex app is left out.
@@ -233,13 +236,13 @@ export async function createPlexSource({ id = 'plex', config, plugins, store, pi
       videoCodec: 'h264',
       audioCodec: 'aac',
       maxAudioChannels: '2',
-      'X-Plex-Client-Profile-Extra': plexProfileConstraints(quality),
+      'X-Plex-Client-Profile-Extra': plexProfileConstraints(quality) + (sizeBitrate ? `+${plexBitrateLimit(tier.videoBitrate)}` : ''),
       subtitleSize: '100',
       audioBoost: '100',
       location: 'lan',
       session,
-      maxVideoBitrate: String(tier.videoBitrate),
-      videoBitrate: String(tier.videoBitrate),
+      maxVideoBitrate: bitrate,
+      videoBitrate: bitrate,
       videoResolution: tier.videoResolution,
       videoQuality: '100',
       'X-Plex-Incomplete-Segments': '1',
@@ -294,7 +297,7 @@ export async function createPlexSource({ id = 'plex', config, plugins, store, pi
       : null;
     const params = kind === 'music'
       ? plexMusicParams(`/library/metadata/${itemId}`, sessionId, qualityTierFor(req.query.quality), { sourceRate: req.query.rate === 'source' })
-      : plexTranscodeParams(`/library/metadata/${itemId}`, sessionId, qualityTierFor(req.query.quality), burn ? subtitle : null, audio);
+      : plexTranscodeParams(`/library/metadata/${itemId}`, sessionId, qualityTierFor(req.query.quality), burn ? subtitle : null, audio, { fullSize: req.query.size === 'full' });
 
     // Where to start (seconds into the video): Plex begins the stream there, so a player that cannot jump to the middle
     // of a stream (Safari) need not. Its playlist then counts from that point.

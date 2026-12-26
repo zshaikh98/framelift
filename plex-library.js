@@ -26,7 +26,7 @@ const MUSIC_TYPES = new Set(['artist', 'album', 'track']);
 const THUMBNAIL_PATH = /^\/(?:library\/metadata\/\d+\/(?:thumb|art|banner)|playlists\/\d+\/composite)(?:\/\d+)?$/;
 const MUSIC_VIEWS = [{ id: 'artists', label: 'Artists' }, { id: 'albums', label: 'Albums' }, { id: 'tracks', label: 'Tracks' }, { id: 'genres', label: 'Genres' }];
 
-export function createPlexLibrary({ plexUrl, token, clientId, productName = 'FreeStuffCrazy Player' }) {
+export function createPlexLibrary({ plexUrl, token, clientId, productName = 'Framelift' }) {
   // Without a client identifier, two different profiles' requests are
   // indistinguishable to Plex beyond the token itself. For ordinary reads
   // that's fine, but hub/shelf endpoints like /hubs/sections/{id} (see
