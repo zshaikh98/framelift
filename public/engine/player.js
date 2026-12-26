@@ -50,7 +50,7 @@ async function closeIterator(iterator) {
 }
 
 export class Player {
-  constructor({ canvas, quality = 'high', onStateChange = () => {}, onStats = () => {}, onTrackChange = () => {}, onMediaWait = () => {} }) {
+  constructor({ canvas, quality = 'high', upscaler = null, onStateChange = () => {}, onStats = () => {}, onTrackChange = () => {}, onMediaWait = () => {} }) {
     if (!globalThis.crossOriginIsolated || typeof SharedArrayBuffer !== 'function') {
       throw new Error('Player requires COOP/COEP (crossOriginIsolated) and SharedArrayBuffer');
     }
@@ -58,6 +58,8 @@ export class Player {
     this.quality = normalizeQuality(quality);
     this.volume = 1; // multiplier; above 1 boosts through a limiter
     this.canvas = canvas;
+    this.upscaler = upscaler; // draws frames larger than they came (see upscaler.js)
+    this.videoSize = null;
     this.context = canvas.getContext('2d', { alpha: false });
     this.onStateChange = onStateChange;
     this.onStats = onStats;
@@ -154,7 +156,17 @@ export class Player {
     this.discardNext();
     this.disposePreviousInputs();
     this.audioNode?.disconnect();
+    this.upscaler?.destroy();
     await Promise.allSettled([closeIterator(this.videoIterator), closeIterator(this.audioIterator), this.audioContext?.close()]);
+  }
+
+  // The canvas is as large as the picture drawn on it; the decoded frames waiting are the stream's own size.
+  setVideoSize(width, height) {
+    this.videoSize = { width, height };
+    const drawn = this.upscaler?.outputSize(width, height) ?? this.videoSize;
+    this.canvas.width = drawn.width;
+    this.canvas.height = drawn.height;
+    this.videoQueueCapacity = decodedFrameCapacity(this.quality, width, height);
   }
 
   // Dispose the previous input before reconnecting to release scarce hardware decoders.
@@ -203,9 +215,7 @@ export class Player {
     if (this.videoTrack) {
       const width = await this.videoTrack.getDisplayWidth();
       const height = await this.videoTrack.getDisplayHeight();
-      this.canvas.width = width;
-      this.canvas.height = height;
-      this.videoQueueCapacity = decodedFrameCapacity(this.quality, width, height);
+      this.setVideoSize(width, height);
       this.videoSink = new VideoSampleSink(this.videoTrack, { optimizeForLatency: true });
     }
 
@@ -275,9 +285,7 @@ export class Player {
     if (this.videoTrack) {
       const width = await this.videoTrack.getDisplayWidth();
       const height = await this.videoTrack.getDisplayHeight();
-      this.canvas.width = width;
-      this.canvas.height = height;
-      this.videoQueueCapacity = decodedFrameCapacity(this.quality, width, height);
+      this.setVideoSize(width, height);
       this.videoSink = new VideoSampleSink(this.videoTrack, { optimizeForLatency: true });
     }
 
@@ -428,7 +436,8 @@ export class Player {
     await this.audioRing?.reset(() => generation === this.generation && !this.destroyed);
     if (generation !== this.generation || this.destroyed) return;
 
-    this.videoQueueCapacity = decodedFrameCapacity(this.quality, this.canvas.width || 1280, this.canvas.height || 720);
+    const decoded = this.videoSize ?? this.canvas;
+    this.videoQueueCapacity = decodedFrameCapacity(this.quality, decoded.width || 1280, decoded.height || 720);
     this.videoEnded = !this.videoTrack;
     this.audioEnded = !this.audioTrack;
     this.firstVideoRendered = false;
@@ -745,8 +754,15 @@ export class Player {
       audioPacketCount: this.audioPacketCount,
       audioDecodeWaitMs: this.audioDecodeWaitMs,
       audioWriteWaitMs: this.audioWriteWaitMs,
+      ...this.upscaleStats(),
       ...this.audioDiagnostics(),
     });
+  }
+
+  upscaleStats() {
+    if (!this.upscaler) return {};
+    const upscale = this.upscaler.status();
+    return { upscale, upscaleMethod: upscale.method, upscaleGpuMs: upscale.gpuMs };
   }
 
   renderVideo(mediaTime) {
@@ -760,7 +776,8 @@ export class Player {
     if (preview) selected = this.videoQueue[0];
     if (!selected) return;
 
-    selected.draw(this.context, 0, 0, this.canvas.width, this.canvas.height);
+    const { width, height } = this.canvas;
+    if (!this.upscaler?.draw(selected, this.context, width, height)) selected.draw(this.context, 0, 0, width, height);
     this.lastRenderedTimestamp = selected.timestamp;
     this.videoRenderCount += 1;
     this.firstVideoRendered = true;

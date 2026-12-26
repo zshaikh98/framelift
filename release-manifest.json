@@ -259,5 +259,11 @@
   "public/saved-music.js",
   "media-server-wait.js",
   "public/engine/media-retry.js",
-  "test/media-retry.test.js"
+  "test/media-retry.test.js",
+  "licenses/anime4k-MIT.txt",
+  "public/engine/upscale-preference.js",
+  "public/engine/upscaler.js",
+  "public/framelift-logo.svg",
+  "public/vendor/anime4k/Anime4K_Upscale_CNN_x2_S.glsl",
+  "test/upscaler.test.js"
 ]

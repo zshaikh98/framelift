@@ -16,7 +16,7 @@ const DEFAULTS = {
     secureCookies: process.env.NODE_ENV === 'production',
   },
   plex: {
-    productName: 'FreeStuffCrazy Player',
+    productName: 'Framelift',
     videoBitrate: 4000,
     maxSessions: 8,
     sessionIdleMinutes: 30,

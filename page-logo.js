@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 
-// The login and browse pages load their logo from the FreeStuffCrazy site. A plugin can supply another
+// The login and browse pages show the logo in public/. A plugin can supply another
 // https address for it with getLogoUrl(); without one the pages are served as they are.
-export const DEFAULT_LOGO_URL = 'https://freestuffcrazy.com/icons/freestuffcrazy-logo.svg';
+export const DEFAULT_LOGO_URL = '/framelift-logo.svg';
 
 // The plugin's address as a string, or null for none. Anything but a plain https address is refused.
 export function pageLogoUrl(value) {

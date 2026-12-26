@@ -3,7 +3,7 @@
 ## Reporting a vulnerability
 
 Please report a security problem privately, not in a public issue. Use
-**Report a vulnerability** on the [Security tab](https://github.com/FreeStuffCrazy/player/security)
+**Report a vulnerability** on the [Security tab](https://github.com/zshaikh98/framelift/security)
 of this repository.
 
 Include what you found, the steps to reproduce it, and the version or commit.

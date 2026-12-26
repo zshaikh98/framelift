@@ -7,12 +7,12 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="FreeStuffCrazy Player">
+  <meta name="apple-mobile-web-app-title" content="Framelift">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="theme-color" content="#10254a">
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <script src="/screen-id.js"></script>
-  <title>FreeStuffCrazy Player</title>
+  <title>Framelift</title>
   <style>
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
@@ -396,6 +396,12 @@
       white-space: nowrap;
     }
     #quotaLabel.quota-low { color: #ffcc00; }
+    /* Only shown while the GPU is upscaling: how, and its time for each frame. */
+    #upscaleLabel {
+      color: #ccc; background: rgba(0,0,0,0.5); padding: 8px 14px; border-radius: 8px; white-space: nowrap;
+      font: 12px -apple-system, system-ui, sans-serif; font-variant-numeric: tabular-nums;
+    }
+    #upscaleLabel[hidden] { display: none; }
 
     /* Phones: keep the top bar on one line and clear of notches. */
     #topBar { top: max(16px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); right: max(16px, env(safe-area-inset-right)); }
@@ -410,6 +416,7 @@
       #titleDisplay { font-size: 14px; padding: 0 4px; }
       .shortLabel .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
       #quotaLabel { padding: 6px 8px; font-size: 11px; }
+      #upscaleLabel { display: none; }
     }
   </style>
 </head>
@@ -450,6 +457,7 @@
       <a id="backLink" class="shortLabel" href="/browse" aria-label="Browse"><span data-icon="arrow-left"></span><span class="label">&nbsp;Browse</span></a>
       <div id="titleDisplay"></div>
       <div id="topBarRight">
+        <span id="upscaleLabel" hidden></span>
         <span id="quotaLabel"></span>
         <button id="fullscreenBtn" style="display:none" title="Hide the browser's own chrome">Fullscreen</button>
         <button id="syncBtn" class="shortLabel" title="Link to the other screen" aria-label="Link to the other screen" aria-pressed="false"><span data-icon="link"></span><span id="syncText" class="label">Link</span></button>
@@ -536,6 +544,16 @@
       <p class="status" id="qualityStatus"></p>
       <p class="hint" id="qualityDescription"></p>
     </section>
+    <section class="field">
+      <label for="gpuUpscale">GPU upscaling</label>
+      <select id="gpuUpscale" aria-describedby="upscaleStatus upscaleDescription">
+        <option value="off">Off</option>
+        <option value="medium">On, from a 540p stream</option>
+        <option value="high">On, from a 720p stream</option>
+      </select>
+      <p class="status" id="upscaleStatus"></p>
+      <p class="hint" id="upscaleDescription"></p>
+    </section>
     <section class="field" id="soundSection" hidden>
       <h3>Sound</h3>
       <button id="restartSound" type="button"><span data-icon="volume"></span> Restart sound</button>
@@ -545,7 +563,7 @@
       <button id="cancelSettings" type="button">Cancel</button>
       <button id="applyPlayback" type="button">Apply</button>
     </div>
-    <p class="note">Applies to this browser. Changing playback type or quality reloads the player; live streams rejoin live.</p>
+    <p class="note">Applies to this browser. Changing playback type, quality or upscaling reloads the player; live streams rejoin live.</p>
     <p class="note"><a href="/licenses" target="_blank" rel="noopener" style="color:#8dc9ff">Software licenses</a></p>
   </dialog>
 
@@ -617,6 +635,8 @@
     import { QUALITY_LEVELS } from '/engine/quality-tiers.js';
     import { measureStartupQuality } from '/engine/startup-quality.js';
     import { QUALITY_STORAGE_KEY, describeQuality, readQualityPreference } from '/engine/quality-preference.js';
+    import { UPSCALE_STORAGE_KEY, describeUpscale, isAnimation, normalizeUpscale, readUpscale, upscaleLabel } from '/engine/upscale-preference.js';
+    import { Upscaler } from '/engine/upscaler.js';
     import { setupFullscreenButton, isTeslaBrowser, looksLikeCarBrowser } from '/fullscreen.js';
     import { startPresence, controlButton, watchLinks, stopBeingControlled } from '/link-picker.js';
     import { parseVtt, pickTrack, preferenceFor, readPreference, writePreference, createCaptionLayer } from '/captions.js';
@@ -883,7 +903,10 @@
       // A tier in the address wins (recovery and quality-change reloads), then the
       // viewer's own setting. Only Auto measures the connection at the start.
       const preferredQuality = readQualityPreference(storage);
-      const requestedQuality = urlParams.get('quality') ?? (preferredQuality === 'auto' ? null : preferredQuality);
+      // GPU upscaling asks for a small stream on purpose, so its tier takes the place of the quality setting.
+      const upscaleFrom = urlParams.has('upscale') ? normalizeUpscale(urlParams.get('upscale')) : readUpscale(storage);
+      const chosenQuality = upscaleFrom === 'off' ? preferredQuality : upscaleFrom;
+      const requestedQuality = urlParams.get('quality') ?? (chosenQuality === 'auto' ? null : chosenQuality);
       const hasQualityOverride = QUALITY_LEVELS.includes(requestedQuality);
       let currentQuality = hasQualityOverride ? requestedQuality : 'high';
       function downgradeQuality() {
@@ -1057,6 +1080,7 @@
       const dialog = document.getElementById('playbackSettings');
       const select = document.getElementById('playbackType');
       const qualitySelect = document.getElementById('playbackQuality');
+      const upscaleSelect = document.getElementById('gpuUpscale');
       const apply = document.getElementById('applyPlayback');
       if (!support.secure) {
         const canvasOption = select.querySelector('option[value="canvas"]');
@@ -1071,8 +1095,17 @@
         const proposed = choosePlaybackMode(select.value, support);
         document.getElementById('modeDescription').textContent = descriptions[select.value];
         document.getElementById('settingsError').textContent = proposed.error;
-        document.getElementById('qualityStatus').textContent = describeQuality({ current: currentQuality, preference: preferredQuality });
-        document.getElementById('qualityDescription').textContent = qualitySelect.value === 'auto'
+        document.getElementById('qualityStatus').textContent = describeQuality({ current: currentQuality, preference: chosenQuality });
+        const canUpscale = select.value === 'canvas' && !proposed.error;
+        const upscaling = canUpscale && upscaleSelect.value !== 'off';
+        upscaleSelect.disabled = !canUpscale;
+        qualitySelect.disabled = upscaling;
+        document.getElementById('upscaleDescription').textContent = !canUpscale
+          ? 'Needs Canvas playback.'
+          : 'Uses less data: streams a small picture and enlarges it on this device. Anime4K for animation, bicubic for the rest.';
+        document.getElementById('qualityDescription').textContent = upscaling
+          ? 'Set by GPU upscaling.'
+          : qualitySelect.value === 'auto'
           ? 'Picks High or lower from your connection, and steps down if playback struggles.'
           : qualitySelect.value === 'ultra'
             ? 'Up to 1080p at 60 fps. Needs a fast connection and newer hardware.'
@@ -1207,12 +1240,23 @@
         toggleDimPanel(false);
         select.value = support.secure ? preference : 'standard';
         qualitySelect.value = preferredQuality;
+        upscaleSelect.value = upscaleFrom;
+        showUpscale();
         describeMode();
         clearTimeout(fadeTimer);
         dialog.showModal();
       });
+      // What the GPU is doing with each frame, in the top bar and in the settings.
+      function showUpscale() {
+        const status = player?.upscaler?.status();
+        const label = document.getElementById('upscaleLabel');
+        const text = upscaleLabel(status);
+        if (label.textContent !== text) { label.textContent = text; label.hidden = !text; }
+        if (dialog.open || !status) document.getElementById('upscaleStatus').textContent = describeUpscale(status);
+      }
       select.addEventListener('change', describeMode);
       qualitySelect.addEventListener('change', describeMode);
+      upscaleSelect.addEventListener('change', describeMode);
       document.getElementById('cancelSettings').addEventListener('click', () => dialog.close());
       dialog.addEventListener('close', () => {
         document.getElementById('settingsBtn').focus();
@@ -1221,16 +1265,19 @@
       apply.addEventListener('click', () => {
         if (choosePlaybackMode(select.value, support).error) return;
         const qualityChanged = qualitySelect.value !== preferredQuality;
-        if (select.value === preference && !qualityChanged) { dialog.close(); return; }
+        const upscaleChanged = upscaleSelect.value !== upscaleFrom;
+        if (select.value === preference && !qualityChanged && !upscaleChanged) { dialog.close(); return; }
         try {
           storage.setItem(PLAYBACK_STORAGE_KEY, select.value);
           if (qualityChanged) storage.setItem(QUALITY_STORAGE_KEY, qualitySelect.value);
+          if (upscaleChanged) storage.setItem(UPSCALE_STORAGE_KEY, upscaleSelect.value);
         } catch { /* URL retains this selection if storage is unavailable. */ }
         const next = new URL(location.href);
         next.searchParams.set('playback', select.value);
-        if (qualityChanged) {
-          // Auto measures again on reload; a fixed tier is used as it is.
-          if (qualitySelect.value === 'auto') next.searchParams.delete('quality');
+        if (upscaleChanged) next.searchParams.set('upscale', upscaleSelect.value);
+        if (qualityChanged || upscaleChanged) {
+          // Auto measures again on reload, and upscaling has a tier of its own; a fixed tier is used as it is.
+          if (qualitySelect.value === 'auto' || upscaleSelect.value !== 'off') next.searchParams.delete('quality');
           else next.searchParams.set('quality', qualitySelect.value);
         }
         if (!isLive && player) next.searchParams.set('resume', String(player.clock.currentTime));
@@ -1377,9 +1424,11 @@
       let mediaControls = null;
       const mediaActionCounts = {};
       const mediaActionLog = [];
+      const upscaler = upscaleFrom !== 'off' && selection.mode === 'canvas' && !musicPage ? new Upscaler() : null;
       player = new PlayerClass({
         video,
         canvas,
+        upscaler,
         quality: currentQuality,
         // The media server is slow to answer while the stream starts, typically a
         // drive spinning up; the player keeps asking (see media-retry.js).
@@ -1422,6 +1471,7 @@
         onTrackChange: () => beginNextTrack(),
         onStats: (stats) => {
           window.__lastStats = stats;
+          showUpscale();
           keepNextTrackReady(stats);
           if (selection.mode === 'canvas') lastCanvasStats = stats;
           watchPlaybackHealth(stats);
@@ -2442,6 +2492,16 @@
 
       // Use the supplied title for live playback; fetch VOD metadata asynchronously.
       const titleDisplayEl = document.getElementById('titleDisplay');
+      // Anime4K is for drawn pictures. An episode often has no genres of its own, so its show is asked.
+      async function chooseUpscaling(item) {
+        let genres = item.genres;
+        const showId = item.type === 'episode' && !isAnimation(genres) ? idFromKey(item.grandparentKey) : null;
+        if (showId) {
+          const show = await fetch(`/api/library/item/${encodeURIComponent(showId)}`).then((res) => (res.ok ? res.json() : null)).catch(() => null);
+          genres = show?.genres;
+        }
+        await upscaler.setAnimation(isAnimation(genres));
+      }
       if (isLive) {
         titleDisplayEl.textContent = urlParams.get('name') || '';
         mediaControls.setMetadata({ title: urlParams.get('name') || 'Live', artist: 'Live' });
@@ -2463,6 +2523,7 @@
               showMusicTrack(item, { initial: true });
               return;
             }
+            if (upscaler) chooseUpscaling(item);
             if (item.credits?.startMs > 0) creditsAt = item.credits.startMs / 1000;
             if (item.intro && item.intro.endMs > item.intro.startMs) introRange = { start: item.intro.startMs / 1000, end: item.intro.endMs / 1000 };
             videoTitle = item.showTitle

@@ -1,8 +1,8 @@
-<h1 align="center"><img src="assets/readme-banner.svg" alt="FreeStuffCrazy Player" width="560"></h1>
+<h1 align="center"><img src="assets/readme-banner.svg" alt="Framelift" width="560"></h1>
 
-Watch your Plex or Jellyfin library in a Tesla browser. A passenger can use it while the car is moving! Tesla support depends on the car's browser version, and its cellular connection can be slow. See the [FAQ](FAQ.md) for known issues.
+Watch your Plex, Jellyfin or Emby library in a Tesla browser, and use less data doing it. Framelift can ask your server for a small 540p or 720p stream and enlarge each frame on the car's GPU.
 
-The FreeStuffCrazy Player is open source and can be self hosted.
+Framelift is a modified version of [FreeStuffCrazy Player](https://github.com/FreeStuffCrazy/player) by [FreeStuffCrazy](https://freestuffcrazy.com). The player, its sound, its screen linking and its Tesla support are their work. Framelift adds the GPU upscaling. See the [FAQ](FAQ.md) for known issues.
 
 New to media servers? [Getting started with Jellyfin](GETTING_STARTED_WITH_JELLYFIN.md) walks a beginner through installing Jellyfin, downloading free movies from the Internet Archive, and watching them in a browser.
 
@@ -20,9 +20,19 @@ New to media servers? [Getting started with Jellyfin](GETTING_STARTED_WITH_JELLY
 | **Music kept playing while you browse** | |
 | <img src="images/screenshots/music-minimized.jpg" alt="The music library with a minimized player bar along the bottom" width="400"> | |
 
+## GPU upscaling
+
+Open the playback settings (the gear) and set **GPU upscaling** to a 540p or a 720p stream. It needs Canvas playback, and it is off by default. The setting is saved for each browser, and it takes the place of the **Quality** setting while it is on.
+
+- **Animation** goes through [Anime4K](https://github.com/bloc97/Anime4K), a small neural network that redraws clean edges. The player knows a title is animation from its genres, or from its show's genres.
+- **Everything else** gets a bicubic stretch, which is sharper than the browser's own. So does animation on a GPU that needs more than 16 ms for each Anime4K frame.
+- **The time** the GPU takes for each frame shows in the top bar and in the settings. A `~` means that the browser has no GPU timer, so the number includes the wait for the GPU to answer.
+
+The picture is enlarged to fit 1920x1080. If the GPU cannot do it, the player draws the frames as it does with upscaling off.
+
 ## Try the hosted player before you self host
 
-Open **<https://player.freestuffcrazy.com>**, choose Plex, Jellyfin or Emby, and sign in. Nothing is installed in the car, and your media stays on your server. The hosted version comes from extra server capacity at [FreeStuffCrazy.com](https://freestuffcrazy.com) and is subject to change without notice. A Tesla's cellular connection can be slow; tethering to your phone has worked better for us ([FAQ](FAQ.md#video-is-slow-or-keeps-buffering-in-a-tesla)).
+FreeStuffCrazy hosts the original player, which has no GPU upscaling. Open **<https://player.freestuffcrazy.com>**, choose Plex, Jellyfin or Emby, and sign in. Nothing is installed in the car, and your media stays on your server. The hosted version comes from extra server capacity at [FreeStuffCrazy.com](https://freestuffcrazy.com) and is subject to change without notice. A Tesla's cellular connection can be slow; tethering to your phone has worked better for us ([FAQ](FAQ.md#video-is-slow-or-keeps-buffering-in-a-tesla)).
 
 - **Plex:** Sign in with the code or QR code. The account can own the server, have it shared, or be a Home profile. Turn on **Remote Access** in Plex so the hosted player can reach it; Plex's relay limits video quality.
 - **Jellyfin with a public HTTPS address:** Enter it (such as `https://jellyfin.example.com`), then sign in with Quick Connect or your username and password. Plain HTTP and private addresses are refused.
@@ -93,6 +103,6 @@ Use Node.js 24: run `npm ci`, configure `.env`, run `npm start`, and open `http:
 
 ## License and attribution
 
-Original code is [MIT](LICENSE); adapted drive-in code and Mediabunny keep their own licenses (see [third-party notices](THIRD-PARTY-NOTICES.md)).
+Original code is [MIT](LICENSE); adapted drive-in code, Mediabunny and Anime4K keep their own licenses (see [third-party notices](THIRD-PARTY-NOTICES.md)).
 
-FreeStuffCrazy Player is a [FreeStuffCrazy](https://freestuffcrazy.com) project. If you publish a modified version, please credit FreeStuffCrazy and link to its site; this is a request, not a license term. The FreeStuffCrazy name and logo are not licensed for use as your own brand.
+Framelift is not a FreeStuffCrazy project and is not endorsed by it. The FreeStuffCrazy name and logo belong to FreeStuffCrazy and are not licensed for use as your own brand.

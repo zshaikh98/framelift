@@ -94,7 +94,7 @@ export async function createEmbySource({ id = 'emby', config, plugins = [], stor
     return { url, fetch: (...args) => tenantServers.fetch(...args), home: false, maxBitrateKbps: Number.isFinite(cap) && cap > 0 ? cap : null };
   }
   const serverOf = credential => serverAt(credential.serverUrl);
-  const PRODUCT_NAME = config.plex.productName || 'FreeStuffCrazy Player';
+  const PRODUCT_NAME = config.plex.productName || 'Framelift';
   const SESSION_MAX_AGE_MS = config.auth.sessionDays * 24 * 60 * 60 * 1000;
   const sealer = createCookieSealer(env.SESSION_SECRET);
   // FREESTUFFCRAZY_ADMIN=emby:<user ID>:<username> names the one Emby admin; unset, any

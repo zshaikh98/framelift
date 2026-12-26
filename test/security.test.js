@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import path from 'node:path';
@@ -60,7 +61,7 @@ test('cross-origin state changes are denied while Tesla document returns remain 
 
 function cspFor(reqPath) {
   const headers = {};
-  securityHeaders(new URL('../public', import.meta.url).pathname)(
+  securityHeaders(fileURLToPath(new URL('../public', import.meta.url)))(
     { secure: true, path: reqPath },
     { set(key, value) { if (typeof key === 'object') Object.assign(headers, key); else headers[key] = value; } },
     () => {},
@@ -203,7 +204,7 @@ test('direct Plex manifests authenticate segments but retain controlled nested p
 });
 
 test('player CSP isolates tenant origins and forbids caching personalized pages', () => {
-  const middleware = securityHeaders(new URL('../public', import.meta.url).pathname, {
+  const middleware = securityHeaders(fileURLToPath(new URL('../public', import.meta.url)), {
     mediaOriginForRequest: req => req.plexOrigin,
   });
   function headersFor(plexOrigin, page = '/canvas2') {

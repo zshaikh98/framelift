@@ -7,13 +7,13 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="FreeStuffCrazy Player">
+  <meta name="apple-mobile-web-app-title" content="Framelift">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="theme-color" content="#10254a">
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <script src="/screen-id.js"></script>
   <script src="/unreachable-redirect.js"></script>
-  <title>FreeStuffCrazy Player</title>
+  <title>Framelift</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -24,9 +24,7 @@
     .brandLink { display: flex; align-items: center; color: #fff; text-decoration: none; font-weight: 700; }
     .brandLink:hover, .brandLink:focus-visible { text-decoration: underline; }
     .brandLogoImg { width: 200px; height: auto; }
-    .brandPlayerSuffix { margin-left: 10px; }
     .brandFallback { display: none; }
-    .brandCrazy { color: #ffc233; }
     .pageHeader { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
     .headerRight { display: flex; align-items: center; gap: 10px; }
     #fullscreenBtn {
@@ -335,10 +333,9 @@
 </head>
 <body>
   <div class="pageHeader">
-    <h1><a class="brandLink" href="https://freestuffcrazy.com">
-      <img class="brandLogoImg" src="https://freestuffcrazy.com/icons/freestuffcrazy-logo.svg" alt="FreeStuffCrazy">
-      <span class="brandPlayerSuffix">Player</span>
-      <span class="brandFallback">FreeStuff<span class="brandCrazy">CRAZY</span> Player</span>
+    <h1><a class="brandLink" href="/browse">
+      <img class="brandLogoImg" src="/framelift-logo.svg" alt="Framelift">
+      <span class="brandFallback">Framelift</span>
     </a></h1>
     <div class="headerRight">
       <button id="prelinkBtn" class="shortLabel" type="button" aria-pressed="false" title="Control another screen: it shows what this one plays"><span data-icon="link"></span><span class="label">Link</span></button>
@@ -380,7 +377,6 @@
     // failed before this (deferred) script runs.
     document.querySelectorAll('.brandLogoImg').forEach((img) => {
       const showFallback = () => {
-        img.nextElementSibling?.remove();
         img.parentElement.querySelector('.brandFallback').style.display = 'inline';
         img.remove();
       };
