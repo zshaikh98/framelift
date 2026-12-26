@@ -194,9 +194,9 @@ test('animation is known by its genres', () => {
 
 test('the time for each frame is written out, with why it is not Anime4K', () => {
   const status = { method: 'anime4k', from: 540, to: 1080, gpuMs: 0.274, exact: true, reason: null };
-  assert.equal(upscaleLabel(status), 'Anime4K 540p → 1080p · 0.27 ms GPU');
-  assert.equal(describeUpscale({ ...status, method: 'bicubic', gpuMs: 12.34, exact: false, reason: 'slow' }), 'Bicubic 540p → 1080p · ~12.3 ms GPU per frame. Anime4K was too slow for this GPU.');
-  assert.equal(upscaleLabel({ ...status, gpuMs: null }), 'Anime4K 540p → 1080p · measuring GPU');
+  assert.equal(upscaleLabel(status), 'Anime4K 540p to 1080p · 0.27 ms GPU');
+  assert.equal(describeUpscale({ ...status, method: 'bicubic', gpuMs: 12.34, exact: false, reason: 'slow' }), 'Bicubic 540p to 1080p · ~12.3 ms GPU per frame. Anime4K was too slow for this GPU.');
+  assert.equal(upscaleLabel({ ...status, gpuMs: null }), 'Anime4K 540p to 1080p · measuring GPU');
   assert.equal(upscaleLabel({ method: 'off' }), '');
   assert.equal(describeUpscale(null), '');
 });

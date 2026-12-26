@@ -28,7 +28,7 @@ const time = ({ gpuMs, exact }) => (gpuMs === null ? 'measuring GPU' : `${exact 
 // One short line for the top bar.
 export function upscaleLabel(status) {
   if (!status || status.method === 'off') return '';
-  return `${METHODS[status.method]} ${status.from}p → ${status.to}p · ${time(status)}`;
+  return `${METHODS[status.method]} ${status.from}p to ${status.to}p · ${time(status)}`;
 }
 // The same for the settings, with why it is not Anime4K.
 export function describeUpscale(status) {
