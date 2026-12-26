@@ -22,13 +22,15 @@ New to media servers? [Getting started with Jellyfin](GETTING_STARTED_WITH_JELLY
 
 ## GPU upscaling
 
-Open the playback settings (the gear) and set **GPU upscaling** to a 540p or a 720p stream. It needs Canvas playback, and it is off by default. The setting is saved for each browser, and it takes the place of the **Quality** setting while it is on.
+Open the playback settings (the gear) and set **GPU upscaling** to automatic, or to a 540p or a 720p stream. It needs Canvas playback, and it is off by default. The setting is saved for each browser, and it takes the place of the **Quality** setting while it is on.
 
 - **Animation** goes through [Anime4K](https://github.com/bloc97/Anime4K), a small neural network that redraws clean edges. The player knows a title is animation from its genres, or from its show's genres.
 - **Everything else** gets a bicubic stretch, which is sharper than the browser's own. So does animation on a GPU that needs more than 16 ms for each Anime4K frame.
 - **The time** the GPU takes for each frame shows in the top bar and in the settings. A `~` means that the browser has no GPU timer, so the number includes the wait for the GPU to answer.
 
 With Plex, a 540p stream uses about 1.4 Mbit/s and a 720p stream about 2.4, sound included. Without upscaling, Plex sends a smaller picture than the **Quality** setting names, because it lowers the size to suit the bitrate.
+
+With Canvas playback, films and episodes change quality with the connection. When playback keeps stopping to load, the player goes down to a level that the connection can carry, as low as 360p. After at least a minute of smooth playback, it measures the connection and goes back up if there is room, but never above your setting or above High. Each change pauses the picture: about 2 seconds on the way up, and longer on the way down because the connection is slow. Live TV and Standard playback only go down.
 
 The picture is enlarged to fit 1920x1080. If the GPU cannot do it, the player draws the frames as it does with upscaling off.
 

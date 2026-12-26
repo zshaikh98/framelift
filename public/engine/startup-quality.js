@@ -5,7 +5,9 @@ import { AUTO_QUALITY_LEVELS } from './quality-tiers.js';
 const HEADROOM = 1.5;
 const AUDIO_KBPS = 256;
 
-export async function measureStartupQuality({
+// { kbps, bitrates } of the connection, { capped } if the server wants this client at the lowest quality,
+// or null if it could not be measured.
+export async function measureConnection({
   fetcher = fetch, url = '/api/playback-speed', now = () => performance.now(), timeoutMs = 1500,
 } = {}) {
   const controller = new AbortController();
@@ -17,14 +19,14 @@ export async function measureStartupQuality({
     const response = await fetcher(url, {
       cache: 'no-store', redirect: 'error', signal: controller.signal,
     });
-    if (!response.ok) return 'high';
+    if (!response.ok) return null;
     const values = response.headers.get('X-Playback-Bitrates')?.split(',').map(Number);
     if (values?.length !== AUTO_QUALITY_LEVELS.length || !values.every(rate => Number.isFinite(rate) && rate > 0)
-      || !response.body?.getReader) return 'high';
+      || !response.body?.getReader) return null;
     bitrates = values;
     // The server asked for this client to start at the lowest quality, so there
     // is nothing for a speed sample to improve.
-    if (response.headers.get('X-Playback-Start-Cap') === 'low') return 'low';
+    if (response.headers.get('X-Playback-Start-Cap') === 'low') return { capped: true };
     const reader = response.body.getReader();
     try {
       for (;;) {
@@ -37,12 +39,21 @@ export async function measureStartupQuality({
     }
   } catch {
     // A slow transfer still gives us a usable sample at the deadline.
-    if (!controller.signal.aborted || !bitrates) return 'high';
+    if (!controller.signal.aborted || !bitrates) return null;
   } finally {
     clearTimeout(timeout);
     controller.abort();
   }
 
-  const kbps = bytes * 8 / Math.max(1, now() - started);
-  return AUTO_QUALITY_LEVELS[bitrates.findIndex(rate => kbps >= (rate + AUDIO_KBPS) * HEADROOM)] || 'low';
+  return { kbps: bytes * 8 / Math.max(1, now() - started), bitrates };
+}
+
+// The best tier the connection carries with this much room to spare.
+export const qualityFor = ({ kbps, bitrates }, headroom = HEADROOM) => (
+  AUTO_QUALITY_LEVELS[bitrates.findIndex(rate => kbps >= (rate + AUDIO_KBPS) * headroom)] || 'low');
+
+export async function measureStartupQuality(options) {
+  const connection = await measureConnection(options);
+  if (!connection) return 'high';
+  return connection.capped ? 'low' : qualityFor(connection);
 }

@@ -1,7 +1,8 @@
-// The viewer's GPU upscaling setting for this browser: off, or the size of stream to ask for and enlarge.
+// The viewer's GPU upscaling setting for this browser: off, or the size of stream to ask for and enlarge
+// (auto: whatever size the connection carries).
 // The sizes are quality tiers the media servers are already asked for (see quality-tiers.js).
 export const UPSCALE_STORAGE_KEY = 'framelift.upscale';
-export const UPSCALE_SOURCES = ['medium', 'high']; // 540p, 720p
+export const UPSCALE_SOURCES = ['auto', 'medium', 'high']; // by connection, 540p, 720p
 
 export const normalizeUpscale = value => (UPSCALE_SOURCES.includes(value) ? value : 'off');
 export function readUpscale(storage) {

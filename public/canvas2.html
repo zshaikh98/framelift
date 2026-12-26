@@ -548,6 +548,7 @@
       <label for="gpuUpscale">GPU upscaling</label>
       <select id="gpuUpscale" aria-describedby="upscaleStatus upscaleDescription">
         <option value="off">Off</option>
+        <option value="auto">On, automatic</option>
         <option value="medium">On, from a 540p stream</option>
         <option value="high">On, from a 720p stream</option>
       </select>
@@ -634,6 +635,7 @@
     import { PLAYBACK_MODES, PLAYBACK_STORAGE_KEY, readPlaybackMode, canvasSupport, choosePlaybackMode, isHandheld } from '/engine/playback-mode.js';
     import { QUALITY_LEVELS } from '/engine/quality-tiers.js';
     import { measureStartupQuality } from '/engine/startup-quality.js';
+    import { QualityClimber, SegmentRate, levelBelow } from '/engine/quality-climb.js';
     import { QUALITY_STORAGE_KEY, describeQuality, readQualityPreference } from '/engine/quality-preference.js';
     import { UPSCALE_STORAGE_KEY, describeUpscale, isAnimation, normalizeUpscale, readUpscale, upscaleLabel } from '/engine/upscale-preference.js';
     import { Upscaler } from '/engine/upscaler.js';
@@ -847,7 +849,65 @@
           downgrading = false;
           return;
         }
+        if (!recovery && await switchQuality(quality, { slow: true })) return;
         location.replace(target.href);
+      }
+
+      // Change the quality of a film in this page: a new stream from the same place, with the last picture left up
+      // until it starts. Resolves false if it could not, and the caller reloads the page instead.
+      let filmStart = null; // (quality, playbackId) => { url, options }, once the first stream has loaded
+      let switchingQuality = false;
+      let seekAfterSwitch = null; // where the viewer moved to meanwhile
+      async function switchQuality(quality, { slow = false } = {}) {
+        if (!filmStart || isLive || isMusic || leaving || switchingQuality || selection.mode !== 'canvas') return false;
+        switchingQuality = true;
+        vodLoading = true;
+        setHeartbeatsPaused(true);
+        const at = Math.max(0, player.clock.currentTime || 0);
+        try {
+          const id = newPlaybackId();
+          const { url, options } = filmStart(quality, id);
+          await player.load(url, { ...options, ...(slow && { readAheadParallelism: 1 }), startTime: at, quality, keepPicture: true, slow });
+          playbackId = id;
+          currentQuality = quality;
+          // As on a new page: filling the first buffer is not a stall.
+          playbackStarted = false;
+          lastProgressAt = performance.now();
+          strugglingSince = null;
+          audioBufferingMs = 0;
+          refillMs = 0;
+          if (seekAfterSwitch !== null) await player.seek(seekAfterSwitch);
+          hideBanner();
+          downgrading = false;
+          describeMode();
+          if (player.wantsPlayback) await player.play();
+          return true;
+        } catch (error) {
+          log(`changing quality in place failed: ${error.message}`);
+          return false;
+        } finally {
+          switchingQuality = false;
+          seekAfterSwitch = null;
+          vodLoading = false;
+          setHeartbeatsPaused(false);
+        }
+      }
+
+      // Back up again once the connection has room (see quality-climb.js).
+      const CLIMB_MIN_REMAINING_SECONDS = 300; // not worth a pause this close to the end
+      async function climbQuality(stats) {
+        const settled = () => !downgrading && !reloadingPlayback && !leaving && !syncLocked && !streamLimitHandled && !quotaExceededHandled;
+        if (!filmStart || isLive || isMusic || selection.mode !== 'canvas' || !settled()) return;
+        if (!climber.due(stats, currentQuality) || !(player.duration - stats.mediaTime > CLIMB_MIN_REMAINING_SECONDS)) return;
+        const better = await climber.pick(currentQuality);
+        if (!better || !settled() || player.state !== 'playing') return;
+        const before = currentQuality;
+        downgrading = reloadingPlayback = true;
+        showBanner(`Connection is better — raising quality to ${better}…`, { persist: true });
+        const switched = await switchQuality(better);
+        reloadingPlayback = false;
+        if (switched) climber.climbed();
+        else reloadPlayback(before, { recovery: true });
       }
 
       // An on-demand stream that fails after it started -- typically because
@@ -909,9 +969,13 @@
       const requestedQuality = urlParams.get('quality') ?? (chosenQuality === 'auto' ? null : chosenQuality);
       const hasQualityOverride = QUALITY_LEVELS.includes(requestedQuality);
       let currentQuality = hasQualityOverride ? requestedQuality : 'high';
-      function downgradeQuality() {
-        const next = QUALITY_LEVELS[QUALITY_LEVELS.indexOf(currentQuality) + 1];
+      const climber = new QualityClimber({ ceiling: chosenQuality });
+      const segmentRate = new SegmentRate();
+      function downgradeQuality({ device = false } = {}) {
+        // Only where it can come back up does it go down more than one level at a time.
+        const next = levelBelow(currentQuality, device || !filmStart || selection.mode !== 'canvas' ? null : segmentRate.kbps(performance.now()));
         if (!next) return false; // already at the lowest tier
+        climber.lowered(next, { device });
         showBanner(`Playback is struggling — lowering quality to ${next}…`, { persist: true });
         reloadPlayback(next);
         return true;
@@ -983,6 +1047,12 @@
       let audioBufferWindowStart = performance.now();
       let lastAudioHealthTick = audioBufferWindowStart;
       let audioBufferingMs = 0;
+      // Running dry while playing and refilling slowly: the connection does not carry this quality. A connection
+      // that is back refills in about a second, so a short dip does not reach this.
+      const REFILL_LIMIT_MS = 5000;
+      const REFILL_FORGET_MS = 60000;
+      let refillMs = 0;
+      let lastRefillAt = -Infinity;
       function watchPlaybackHealth(stats) {
         if (streamLimitHandled) return;
         watchForStall(stats);
@@ -1000,6 +1070,16 @@
             audioBufferingMs = 0;
           }
         }
+        if (playbackStarted && stats.rebuffering && stats.state === 'buffering') {
+          if (now - lastRefillAt > REFILL_FORGET_MS) refillMs = 0;
+          refillMs += Math.min(1000, now - lastAudioHealthTick);
+          lastRefillAt = now;
+          if (refillMs >= REFILL_LIMIT_MS) {
+            downgrading = downgradeQuality();
+            if (downgrading) return;
+            refillMs = 0;
+          }
+        }
         lastAudioHealthTick = now;
         const elapsedMs = now - lastDropSampleAt;
         if (elapsedMs < DROP_RATE_SAMPLE_MS) return;
@@ -1014,7 +1094,7 @@
         if (dropRate < DROP_RATE_THRESHOLD || !decoderBehind) { strugglingSince = null; return; }
         strugglingSince ??= now;
         if (now - strugglingSince >= STRUGGLE_DURATION_MS) {
-          downgrading = downgradeQuality();
+          downgrading = downgradeQuality({ device: true });
         }
       }
 
@@ -1105,10 +1185,14 @@
           : 'Uses less data: streams a small picture and enlarges it on this device. Anime4K for animation, bicubic for the rest.';
         document.getElementById('qualityDescription').textContent = upscaling
           ? 'Set by GPU upscaling.'
+          : qualitySelect.value === 'auto' && select.value === 'canvas'
+          ? 'Goes down when your connection struggles and back up when it recovers, between Low and High.'
           : qualitySelect.value === 'auto'
           ? 'Picks High or lower from your connection, and steps down if playback struggles.'
           : qualitySelect.value === 'ultra'
             ? 'Up to 1080p at 60 fps. Needs a fast connection and newer hardware.'
+            : select.value === 'canvas'
+            ? 'Goes lower only while your connection struggles, then comes back.'
             : 'Stays at this quality unless playback keeps stalling.';
         apply.disabled = !!proposed.error;
       }
@@ -1308,6 +1392,7 @@
             const fetchMs = Math.max(0, entry.responseEnd - entry.startTime);
             segmentNetwork.segmentCount += 1;
             segmentNetwork.segmentBytes += entry.encodedBodySize || 0;
+            segmentRate.add(entry.startTime, entry.responseEnd, entry.encodedBodySize || 0);
             segmentNetwork.segmentFetchMs += fetchMs;
             segmentNetwork.segmentSlowestMs = Math.max(segmentNetwork.segmentSlowestMs, fetchMs);
             // Time to first byte: the server starting the segment plus the round trip.
@@ -1475,6 +1560,7 @@
           keepNextTrackReady(stats);
           if (selection.mode === 'canvas') lastCanvasStats = stats;
           watchPlaybackHealth(stats);
+          climbQuality(stats);
           broadcastMusic();
           updateLyrics(stats.mediaTime);
           mediaControls?.update(player.state, { position: stats.mediaTime, duration: player.duration });
@@ -1504,8 +1590,8 @@
         actions: {
           play: () => { if (!syncLocked && !showingStillImage && !streamLimitHandled && !quotaExceededHandled) player.play(); },
           pause: () => { if (syncLocked) return; player.pause(); if (!isLive) reportProgress('paused'); },
-          seekBy: async (seconds) => { if (syncLocked) return; await player.seek(player.clock.currentTime + seconds); if (!isLive) reportProgress(player.state === 'paused' ? 'paused' : 'playing'); },
-          seekTo: async (seconds) => { if (syncLocked) return; await player.seek(seconds); if (!isLive) reportProgress(player.state === 'paused' ? 'paused' : 'playing'); },
+          seekBy: async (seconds) => { if (syncLocked || switchingQuality) return; await player.seek(player.clock.currentTime + seconds); if (!isLive) reportProgress(player.state === 'paused' ? 'paused' : 'playing'); },
+          seekTo: async (seconds) => { if (syncLocked || switchingQuality) return; await player.seek(seconds); if (!isLive) reportProgress(player.state === 'paused' ? 'paused' : 'playing'); },
           // Next and Previous mean tracks while music plays (see media-session.js).
           // Through the on-screen buttons, so a press on the wheel shows the same spinner (and is ignored while one is working).
           nextTrack: () => { if (!isMusic) return false; nextTrackBtn.click(); return true; },
@@ -2861,14 +2947,17 @@
           currentQuality = await measureStartupQuality({ url: '/api/playback-speed', timeoutMs: 3000 });
         }
         log(`Loading video at ${currentQuality} quality…`);
-        const startParams = queueData ? musicStartParams({ quality: currentQuality, playbackId }) : new URLSearchParams({ quality: currentQuality, playbackId });
-        if (itemKey) startParams.set('key', itemKey);
-        startParams.set('device', deviceKind);
-        if (startSubtitle) startParams.set('subtitle', startSubtitle);
-        if (startAudio) startParams.set('audio', startAudio);
-        // A media server may send a smaller picture than the tier's; upscaling needs the real size.
-        if (upscaler) startParams.set('size', 'full');
-        const startUrl = `/api/start?${startParams}`;
+        const startUrlFor = (quality, id) => {
+          const startParams = queueData ? musicStartParams({ quality, playbackId: id }) : new URLSearchParams({ quality, playbackId: id });
+          if (itemKey) startParams.set('key', itemKey);
+          startParams.set('device', deviceKind);
+          if (startSubtitle) startParams.set('subtitle', startSubtitle);
+          if (startAudio) startParams.set('audio', startAudio);
+          // A media server may send a smaller picture than the tier's; upscaling needs the real size.
+          if (upscaler) startParams.set('size', 'full');
+          return `/api/start?${startParams}`;
+        };
+        const startUrl = startUrlFor(currentQuality, playbackId);
         // A lower tier means the connection already looked weak, so download
         // further ahead whenever it has capacity to spare.
         // Music always reads three minutes ahead (most of a track): its audio is about 2 MB a minute, and without
@@ -2914,6 +3003,11 @@
         document.getElementById('activePlayback').textContent =
           `Now: ${selection.mode === 'canvas' ? 'Canvas' : 'Standard'} · ${directAttempt ? 'Direct from Plex' : 'Server relay'}`;
         seekBar.max = String(Math.floor(player.duration));
+        if (!queueData) {
+          filmStart = (quality, id) => ({
+            url: startUrlFor(quality, id), options: { readAheadSeconds: filmReadAhead[quality] || 0, readAheadMaxBytes, readAheadParallelism },
+          });
+        }
       }
 
       if (resumeSeconds > 0 && !showingStillImage) {
@@ -3057,6 +3151,7 @@
       // is (see Sync) is not told a place from before the move.
       function seekAndReport(seconds) {
         if (syncLocked) return Promise.resolve();
+        if (switchingQuality) { seekAfterSwitch = seconds; return Promise.resolve(); }
         return player.seek(seconds).then(() => {
           if (!isLive && player.state !== 'ended') reportProgress(player.state === 'paused' ? 'paused' : 'playing');
         });

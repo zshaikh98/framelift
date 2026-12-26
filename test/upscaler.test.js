@@ -190,7 +190,8 @@ test('the setting is off unless this browser chose a stream size the servers hav
   assert.equal(readUpscale(storage('ultra')), 'off');
   assert.equal(readUpscale(storage('medium')), 'medium');
   assert.equal(readUpscale(null), 'off');
-  assert.deepEqual(UPSCALE_SOURCES.map(tier => QUALITY_TIERS[tier].height), [540, 720]);
+  assert.equal(readUpscale(storage('auto')), 'auto');
+  assert.deepEqual(UPSCALE_SOURCES.filter(tier => tier !== 'auto').map(tier => QUALITY_TIERS[tier].height), [540, 720]);
 });
 
 test('animation is known by its genres', () => {

@@ -21,10 +21,10 @@ function health() {
   vm.runInNewContext(`${html.slice(start, end)}; globalThis.check = watchPlaybackHealth;`, context);
   let drops = 0;
   // One second of playback: `dropped` frames dropped, `queue` decoded frames waiting.
-  return { downgrades, second({ dropped, queue, state = 'playing' }) {
+  return { downgrades, second({ dropped = 0, queue = 4, state = 'playing', audio = 10, rebuffering = false }) {
     now += 1000;
     drops += dropped;
-    context.check({ state, videoDropCount: drops, videoQueueLength: queue, audioAvailableSeconds: 10 });
+    context.check({ state, videoDropCount: drops, videoQueueLength: queue, audioAvailableSeconds: audio, rebuffering });
   } };
 }
 
@@ -49,6 +49,28 @@ test('a queue that recovers resets the struggle timer', () => {
   for (let second = 0; second < 5; second++) monitor.second({ dropped: 3, queue: 0 });
   monitor.second({ dropped: 3, queue: 4 });
   for (let second = 0; second < 5; second++) monitor.second({ dropped: 3, queue: 0 });
+  assert.equal(monitor.downgrades.length, 0);
+});
+
+test('freezing again and again on a slow connection lowers the quality', () => {
+  // Measured at 900 kbit/s on High: about 13 seconds of refilling for every 8 of film, mostly with over 2 seconds of
+  // sound waiting. The player stayed on High throughout.
+  const monitor = health();
+  const refill = seconds => { for (let s = 0; s < seconds; s++) monitor.second({ state: 'buffering', audio: 3, rebuffering: true }); };
+  refill(2);
+  for (let s = 0; s < 20; s++) monitor.second({});
+  assert.equal(monitor.downgrades.length, 0, 'not for a dip that refilled');
+  refill(3);
+  assert.equal(monitor.downgrades.length, 1);
+});
+
+test('dips a minute apart are not added up, and a slow seek or start is not a freeze', () => {
+  const monitor = health();
+  for (let dip = 0; dip < 4; dip++) {
+    for (let s = 0; s < 3; s++) monitor.second({ state: 'buffering', audio: 3, rebuffering: true });
+    for (let s = 0; s < 70; s++) monitor.second({});
+  }
+  for (let s = 0; s < 20; s++) monitor.second({ state: 'buffering', audio: 3 });
   assert.equal(monitor.downgrades.length, 0);
 });
 

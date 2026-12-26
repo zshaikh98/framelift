@@ -61,6 +61,16 @@ test('nothing is read ahead while the player opens the stream, then it starts fr
   prefetcher.dispose();
 });
 
+test('one at a time, the first segment the player needs arrives whole before any read-ahead', async () => {
+  const { net, prefetcher } = await started(32, { parallelism: 1 });
+  const wanted = prefetcher.fetch(segmentUrl(30));
+  assert.deepEqual(net.pending(), [segmentUrl(30)]);
+  net.release(segmentUrl(30));
+  assert.equal((await (await wanted).arrayBuffer()).byteLength, 100);
+  assert.deepEqual(net.pending(), [segmentUrl(31)], 'then the next, alone');
+  prefetcher.dispose();
+});
+
 test('a slow download that keeps receiving data is kept; one that stops is abandoned', async () => {
   let trickle;
   const prefetcher = new SegmentPrefetcher({

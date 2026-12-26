@@ -161,11 +161,20 @@ export class Player {
   }
 
   // The canvas is as large as the picture drawn on it; the decoded frames waiting are the stream's own size.
-  setVideoSize(width, height) {
+  // Resizing a canvas clears it: `keepPicture` leaves the last picture up until the new stream's first one.
+  setVideoSize(width, height, { keepPicture = false } = {}) {
     this.videoSize = { width, height };
     const drawn = this.upscaler?.outputSize(width, height) ?? this.videoSize;
+    let last = null;
+    if (keepPicture) {
+      last = document.createElement('canvas');
+      last.width = this.canvas.width;
+      last.height = this.canvas.height;
+      last.getContext('2d').drawImage(this.canvas, 0, 0);
+    }
     this.canvas.width = drawn.width;
     this.canvas.height = drawn.height;
+    if (last) this.context.drawImage(last, 0, 0, drawn.width, drawn.height);
     this.videoQueueCapacity = decodedFrameCapacity(this.quality, width, height);
   }
 
@@ -182,8 +191,9 @@ export class Player {
     this.audioInput = null;
   }
 
-  async load(url, { direct = false, readAheadSeconds = 0, readAheadMaxBytes, readAheadParallelism = 2, startTime = 0 } = {}) {
+  async load(url, { direct = false, readAheadSeconds = 0, readAheadMaxBytes, readAheadParallelism = 2, startTime = 0, quality = this.quality, keepPicture = false, slow = false } = {}) {
     this.setState('loading');
+    this.quality = normalizeQuality(quality);
     ++this.generation;
     // Loading over a track that is already playing (music moving on without a page reload): silence it first.
     this.audioRing?.setRunning(false);
@@ -215,7 +225,7 @@ export class Player {
     if (this.videoTrack) {
       const width = await this.videoTrack.getDisplayWidth();
       const height = await this.videoTrack.getDisplayHeight();
-      this.setVideoSize(width, height);
+      this.setVideoSize(width, height, { keepPicture });
       this.videoSink = new VideoSampleSink(this.videoTrack, { optimizeForLatency: true });
     }
 
@@ -246,6 +256,8 @@ export class Player {
     // doesn't first download the opening segment only to seek away from it.
     this.prefetcher?.activate();
     await this.restartProducers(clamp(Number(startTime) || 0, 0, this.duration || Infinity));
+    // On a connection known to be slow, start with the cushion that playback resumes with after running dry.
+    if (slow) this.rebuffering = true;
     this.setState('paused');
   }
 
@@ -748,6 +760,7 @@ export class Player {
       videoRenderCount: this.videoRenderCount,
       videoDropCount: this.videoDropCount,
       audioAvailableSeconds: this.audioSeconds,
+      rebuffering: this.rebuffering, // ran dry while playing, unlike the buffering after a start or a seek
       audioContextState: this.audioContext?.state || 'none',
       audioUnderrunCount: this.audioRing?.underrunCount || 0,
       audioConsumedFrames: this.audioRing?.consumedFrames || 0,

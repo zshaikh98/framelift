@@ -34,8 +34,8 @@ export function qualityTiers(configuredBitrate = 4000) {
 
 // Plex makes the picture smaller than asked when it thinks the bitrate is low for the size: at High's 2000 kbit/s it
 // sends 404 lines, not 720. GPU upscaling needs the real size, so for it Plex is told a bitrate that keeps the size
-// (measured: 540 lines need about 1900, 720 about 3500), and the tier's own bitrate goes in as a separate limit.
-const PLEX_FULL_SIZE_KBPS = { high: 4000, medium: 2000 };
+// (measured: 360 lines need at most 800, 540 about 1900, 720 about 3500), and the tier's own bitrate goes in as a separate limit.
+const PLEX_FULL_SIZE_KBPS = { high: 4000, medium: 2000, low: 1000 };
 export const plexFullSizeBitrate = quality => PLEX_FULL_SIZE_KBPS[quality] ?? null;
 export const plexBitrateLimit = kbps => `add-limitation(scope=videoCodec&scopeName=h264&type=upperBound&name=video.bitrate&value=${kbps}&replace=true)`;
 
