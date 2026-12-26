@@ -51,7 +51,7 @@ function setUp(options = {}) {
 function sample(width = 960, height = 540, extra = {}) {
   return {
     displayWidth: width, displayHeight: height, codedWidth: width, codedHeight: height, rotation: 0, closedFrames: 0,
-    toVideoFrame() { return { close: () => { this.closedFrames += 1; } }; }, ...extra,
+    toVideoFrame() { return { visibleRect: { width: this.codedWidth, height: this.codedHeight }, close: () => { this.closedFrames += 1; } }; }, ...extra,
   };
 }
 const quietly = async (work) => { const warn = console.warn; console.warn = () => {}; try { return await work(); } finally { console.warn = warn; } };
@@ -141,7 +141,6 @@ test('the player draws the frame itself when the upscaler cannot', async () => {
     const { upscaler, gl, listeners } = setUp();
     assert.equal(upscaler.draw(sample(1920, 1080), context, 1920, 1080), false, 'already full size');
     assert.equal(upscaler.draw(sample(960, 540, { rotation: 90 }), context, 1920, 1080), false, 'turned on its side');
-    assert.equal(upscaler.draw(sample(960, 540, { codedWidth: 720 }), context, 1920, 1080), false, 'pixels that are not square');
     assert.equal(upscaler.status().reason, 'skipped');
     gl.lost = true;
     assert.equal(upscaler.draw(sample(), context, 1920, 1080), false);
@@ -150,6 +149,13 @@ test('the player draws the frame itself when the upscaler cannot', async () => {
     assert.equal(upscaler.draw(sample(), context, 1920, 1080), false);
     assert.equal(upscaler.status().reason, 'failed');
   });
+});
+
+test('a frame whose pixels are not quite square is uploaded at its real size and still enlarged', () => {
+  const { upscaler } = setUp();
+  // Plex sends 720x404 to be shown as 720x405. Chrome refuses an upload whose size is not the frame's own.
+  assert.equal(upscaler.draw(sample(720, 405, { codedHeight: 404 }), { drawImage() {} }, 1920, 1080), true);
+  assert.deepEqual([upscaler.source.w, upscaler.source.h], [720, 404]);
 });
 
 test('a GPU that comes back is used again', () => {

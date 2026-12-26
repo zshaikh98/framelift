@@ -2866,6 +2866,8 @@
         startParams.set('device', deviceKind);
         if (startSubtitle) startParams.set('subtitle', startSubtitle);
         if (startAudio) startParams.set('audio', startAudio);
+        // A media server may send a smaller picture than the tier's; upscaling needs the real size.
+        if (upscaler) startParams.set('size', 'full');
         const startUrl = `/api/start?${startParams}`;
         // A lower tier means the connection already looked weak, so download
         // further ahead whenever it has capacity to spare.

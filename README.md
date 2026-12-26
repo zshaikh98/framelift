@@ -28,6 +28,8 @@ Open the playback settings (the gear) and set **GPU upscaling** to a 540p or a 7
 - **Everything else** gets a bicubic stretch, which is sharper than the browser's own. So does animation on a GPU that needs more than 16 ms for each Anime4K frame.
 - **The time** the GPU takes for each frame shows in the top bar and in the settings. A `~` means that the browser has no GPU timer, so the number includes the wait for the GPU to answer.
 
+With Plex, a 540p stream uses about 1.4 Mbit/s and a 720p stream about 2.4, sound included. Without upscaling, Plex sends a smaller picture than the **Quality** setting names, because it lowers the size to suit the bitrate.
+
 The picture is enlarged to fit 1920x1080. If the GPU cannot do it, the player draws the frames as it does with upscaling off.
 
 ## Try the hosted player before you self host

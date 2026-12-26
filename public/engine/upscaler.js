@@ -72,7 +72,7 @@ export class Upscaler {
     this.anime4kSource = null;
     this.anime4kProblem = null; // 'slow' or 'unsupported', once known
     this.failed = false;
-    this.skipped = false; // the last frame needed no upscaling, or was not a plain picture
+    this.skipped = false; // the last frame needed no upscaling, or was turned or mirrored
     this.method = 'off';
     this.from = null;
     this.to = null;
@@ -124,8 +124,7 @@ export class Upscaler {
 
   // Paint one decoded frame into the player's canvas. False when the player has to draw it itself.
   draw(sample, context, width, height) {
-    this.skipped = !(width > sample.displayWidth) || !!sample.rotation || !!sample.flip
-      || sample.codedWidth !== sample.displayWidth || sample.codedHeight !== sample.displayHeight;
+    this.skipped = !(width > sample.displayWidth) || !!sample.rotation || !!sample.flip;
     if (this.failed || this.skipped) {
       this.method = 'off';
       return false;
@@ -133,7 +132,9 @@ export class Upscaler {
     let frame = null;
     try {
       frame = sample.toVideoFrame();
-      this.prepare(sample.displayWidth, sample.displayHeight, width, height);
+      // The GPU takes the pixels the frame has. That can differ from the size it is shown at: Plex sends 720x404 to be
+      // shown as 720x405, and a DVD's pixels are not square. Enlarging to the output size sets the right shape.
+      this.prepare(frame.visibleRect.width, frame.visibleRect.height, width, height);
       const network = this.chooseNetwork();
       const method = network ? 'anime4k' : 'bicubic';
       if (method !== this.method) { this.method = method; this.resetTimes(); }
